@@ -1,0 +1,377 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  AGENT
+  STAFF
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  SITE_VISIT_SCHEDULED
+  NEGOTIATION
+  CONVERTED
+  LOST
+}
+
+enum CustomerType {
+  BUYER
+  SELLER
+  BOTH
+}
+
+enum PropertyStatus {
+  AVAILABLE
+  RESERVED
+  SOLD
+}
+
+enum PropertyType {
+  APARTMENT
+  VILLA
+  HOUSE
+  COMMERCIAL
+  LAND
+  PENTHOUSE
+  STUDIO
+}
+
+enum DealStage {
+  INQUIRY
+  QUALIFICATION
+  PROPERTY_VISIT
+  OFFER
+  NEGOTIATION
+  BOOKING
+  CLOSED_WON
+  CLOSED_LOST
+}
+
+enum SiteVisitStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  RESCHEDULED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum NotificationType {
+  LEAD_ASSIGNED
+  VISIT_SCHEDULED
+  VISIT_REMINDER
+  DEAL_UPDATE
+  TASK_ASSIGNED
+  TASK_DUE
+  FOLLOW_UP
+  GENERAL
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  email     String?
+  phone     String?
+  address   String?
+  logo      String?
+  website   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users       User[]
+  leads       Lead[]
+  customers   Customer[]
+  properties  Property[]
+  deals       Deal[]
+  siteVisits  SiteVisit[]
+  tasks         Task[]
+  activities    Activity[]
+  notifications Notification[]
+}
+
+model User {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  password       String
+  name           String
+  phone          String?
+  avatar         String?
+  role           UserRole @default(AGENT)
+  isActive       Boolean  @default(true)
+  organizationId String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization  Organization @relation(fields: [organizationId], references: [id])
+  leads         Lead[]       @relation("LeadOwner")
+  deals         Deal[]       @relation("DealOwner")
+  tasks         Task[]       @relation("TaskAssignee")
+  siteVisits    SiteVisit[]  @relation("SiteVisitAgent")
+  activities    Activity[]
+
+  @@unique([email, organizationId])
+  @@index([organizationId])
+}
+
+model Lead {
+  id              String     @id @default(cuid())
+  name            String
+  email           String?
+  phone           String?
+  budget          Float?
+  preferredLocation String?
+  propertyType    PropertyType?
+  source          String?
+  leadScore       Int?       @default(0)
+  buyingProbability Float?   @default(0)
+  status          LeadStatus @default(NEW)
+  notes           String?
+  agentNotes      String?
+  lastContactedAt DateTime?
+  convertedAt     DateTime?
+  ownerId         String?
+  organizationId  String
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  owner         Organization @relation(fields: [organizationId], references: [id])
+  assignedTo    User?        @relation("LeadOwner", fields: [ownerId], references: [id])
+  customer      Customer?    @relation("LeadCustomer")
+  activities    Activity[]
+  tasks         Task[]
+  notifications Notification[]
+  recommendations AIRecommendation[]
+
+  @@index([organizationId])
+  @@index([ownerId])
+  @@index([status])
+}
+
+model Customer {
+  id                String       @id @default(cuid())
+  name              String
+  email             String?
+  phone             String?
+  customerType      CustomerType @default(BUYER)
+  budget            Float?
+  requirements      String?
+  preferredLocation String?
+  timeline          String?
+  notes             String?
+  leadId            String?      @unique
+  organizationId    String
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id])
+  lead         Lead?         @relation("LeadCustomer", fields: [leadId], references: [id])
+  deals        Deal[]
+  siteVisits   SiteVisit[]
+  activities   Activity[]
+
+  @@index([organizationId])
+}
+
+model Property {
+  id              String         @id @default(cuid())
+  name            String
+  description     String?
+  images          String[]
+  address         String?
+  location        String?
+  price           Float
+  propertyType    PropertyType   @default(APARTMENT)
+  bedrooms        Int?
+  bathrooms       Int?
+  area            Float?
+  amenities       String[]
+  status          PropertyStatus @default(AVAILABLE)
+  ownerId         String?
+  ownerName       String?
+  ownerPhone      String?
+  ownerEmail      String?
+  organizationId  String
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  organization  Organization @relation(fields: [organizationId], references: [id])
+  deals         Deal[]
+  siteVisits    SiteVisit[]
+
+  @@index([organizationId])
+  @@index([status])
+  @@index([propertyType])
+}
+
+model Deal {
+  id              String    @id @default(cuid())
+  stage           DealStage @default(INQUIRY)
+  value           Float?
+  probability     Int?      @default(0)
+  expectedCloseDate DateTime?
+  closingDate     DateTime?
+  notes           String?
+  customerId      String
+  propertyId      String?
+  ownerId         String?
+  organizationId  String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  customer     Customer     @relation(fields: [customerId], references: [id])
+  property     Property?    @relation(fields: [propertyId], references: [id])
+  owner        User?        @relation("DealOwner", fields: [ownerId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
+  activities   Activity[]
+
+  @@index([organizationId])
+  @@index([stage])
+  @@index([customerId])
+}
+
+model SiteVisit {
+  id              String           @id @default(cuid())
+  dateTime        DateTime
+  status          SiteVisitStatus  @default(SCHEDULED)
+  notes           String?
+  feedback        String?
+  customerId      String
+  propertyId      String
+  agentId         String?
+  organizationId  String
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  customer     Customer     @relation(fields: [customerId], references: [id])
+  property     Property     @relation(fields: [propertyId], references: [id])
+  agent        User?        @relation("SiteVisitAgent", fields: [agentId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([agentId])
+  @@index([dateTime])
+}
+
+model Task {
+  id             String       @id @default(cuid())
+  title          String
+  description    String?
+  priority       TaskPriority @default(MEDIUM)
+  status         TaskStatus   @default(PENDING)
+  dueDate        DateTime?
+  completedAt    DateTime?
+  leadId         String?
+  customerId     String?
+  assigneeId     String?
+  createdById    String?
+  organizationId String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  lead         Lead?        @relation(fields: [leadId], references: [id])
+  assignee     User?        @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([assigneeId])
+  @@index([status])
+  @@index([dueDate])
+}
+
+model Activity {
+  id             String   @id @default(cuid())
+  type           String
+  description    String
+  metadata       Json?
+  userId         String?
+  leadId         String?
+  customerId     String?
+  dealId         String?
+  organizationId String
+  createdAt      DateTime @default(now())
+
+  user         User?        @relation(fields: [userId], references: [id])
+  lead         Lead?        @relation(fields: [leadId], references: [id])
+  customer     Customer?    @relation(fields: [customerId], references: [id])
+  deal         Deal?        @relation(fields: [dealId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model Notification {
+  id             String           @id @default(cuid())
+  type           NotificationType
+  title          String
+  message        String
+  isRead         Boolean          @default(false)
+  link           String?
+  userId         String?
+  leadId         String?
+  organizationId String
+  createdAt      DateTime         @default(now())
+
+  lead         Lead?        @relation(fields: [leadId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([isRead])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  content   String
+  direction String
+  channel   String?
+  senderId  String?
+  leadId    String?
+  customerId String?
+  organizationId String
+  createdAt DateTime @default(now())
+
+  @@index([organizationId])
+  @@index([leadId])
+}
+
+model AIRecommendation {
+  id          String   @id @default(cuid())
+  type        String
+  title       String
+  description String
+  score       Float?
+  data        Json?
+  leadId      String?
+  isApplied   Boolean  @default(false)
+  organizationId String
+  createdAt   DateTime @default(now())
+
+  lead Lead? @relation(fields: [leadId], references: [id])
+
+  @@index([organizationId])
+  @@index([leadId])
+}
