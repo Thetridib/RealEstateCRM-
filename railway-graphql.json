@@ -1,0 +1,1 @@
+{"query":"mutation updateServiceSource($input: ServiceSourceUpdateInput!) { updateServiceSource(input: $input) { id rootDirectory } }","variables":{"input":{"serviceId":"1a143bb7-20a0-4e69-90ff-26a13c2df91b","rootDirectory":"backend/"}}}
